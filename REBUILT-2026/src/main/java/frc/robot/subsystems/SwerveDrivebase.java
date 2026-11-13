@@ -4,6 +4,7 @@
 
 package frc.robot.subsystems;
 
+import java.util.Set;
 import java.util.function.Supplier;
 
 import com.ctre.phoenix6.BaseStatusSignal;
@@ -79,11 +80,11 @@ public class SwerveDrivebase extends SubsystemBase {
   private final OnboardIMU m_gyro = new OnboardIMU(OnboardIMU.MountOrientation.FLAT);
   private ChassisVelocities m_lastRobotRelativeSpeeds = new ChassisVelocities();
 
-  public SwerveSimulation simulation;
-  public SwerveOdometry odometry;
-  public SwerveAutoAlignment autoAlignment;
-  public SwerveAutonomous autonomous;
-  public SwerveDynamicTuning dynamicTuning;
+  public final SwerveSimulation simulation;
+  public final SwerveOdometry odometry;
+  public final SwerveAutoAlignment autoAlignment;
+  public final SwerveAutonomous autonomous;
+  public final SwerveDynamicTuning dynamicTuning;
 
   private static class SwerveSingleton {
     private static final SwerveDrivebase instance = new SwerveDrivebase();
@@ -184,19 +185,11 @@ public class SwerveDrivebase extends SubsystemBase {
 
   /** Logs gyro and module telemetry to SmartDashboard. */
   public void logData() {
-    Telemetry.log("gyro", getRawGyroHeading().getDegrees());
+    Telemetry.log("Swerve/gyro", getRawGyroHeading().getDegrees());
     m_frontLeft.logData("Front Left");
     m_frontRight.logData("Front Right");
     m_backLeft.logData("Back Left");
     m_backRight.logData("Back Right");
-  }
-
-  /** Stops all four swerve modules. */
-  public void stopModules() { 
-    m_frontLeft.stop();
-    m_frontRight.stop();
-    m_backLeft.stop();
-    m_backRight.stop();
   }
 
 
@@ -215,6 +208,8 @@ public class SwerveDrivebase extends SubsystemBase {
   //#endregion
   public class SwerveOdometry {
 
+    //#region fields
+
     private SwerveSimulation m_simulation;
 
     private final SwerveDrivePoseEstimator m_poseEstimator; // odometry
@@ -228,8 +223,27 @@ public class SwerveDrivebase extends SubsystemBase {
         LimelightConstants.kLimelightYaw
       )
     );
+    private BaseStatusSignal[] m_odometrySignals = {
+      m_frontLeft.odometry.m_drivePositionSignal,
+      m_frontLeft.odometry.m_driveVelocitySignal,
+      m_frontLeft.odometry.m_turnPositionSignal,
+
+      m_frontRight.odometry.m_drivePositionSignal,
+      m_frontRight.odometry.m_driveVelocitySignal,
+      m_frontRight.odometry.m_turnPositionSignal,
+
+      m_backLeft.odometry.m_drivePositionSignal,
+      m_backLeft.odometry.m_driveVelocitySignal,
+      m_backLeft.odometry.m_turnPositionSignal,
+      
+      m_backRight.odometry.m_drivePositionSignal,
+      m_backRight.odometry.m_driveVelocitySignal,
+      m_backRight.odometry.m_turnPositionSignal,
+    };
     public Limelight m_camera = new Limelight(LimelightConstants.limelightName, m_cameraPoseRobotSpace);
-    private TunableBoolean m_limelightToggleTunable = Tunables.addBoolean("Odometry/Use Limelight pose", true);
+    private TunableBoolean m_limelightToggleTunable = Tunables.addBoolean("Swerve/Odometry/Use Limelight pose", true);
+
+    //#endregion
 
     /** Should be called in Drivebase constructor */
     public SwerveOdometry(SwerveSimulation m_simulation) {
@@ -250,10 +264,7 @@ public class SwerveDrivebase extends SubsystemBase {
 
     /** Update odometry with gyro, module positions, and Limelight */
     public void update() {
-      m_frontLeft.odometry.refreshStatusSignals(); // refresh all status signals b4 updating odometry
-      m_frontRight.odometry.refreshStatusSignals();
-      m_backLeft.odometry.refreshStatusSignals();
-      m_backRight.odometry.refreshStatusSignals();
+      BaseStatusSignal.refreshAll(m_odometrySignals); // refresh all status signals b4 updating odometry
       
       m_poseEstimator.updateWithTime(
         getTimestampAvgSeconds(),
@@ -319,7 +330,7 @@ public class SwerveDrivebase extends SubsystemBase {
     /** Lets me flip the alliance the autos are based on dynamically in simulation and still works for real use */
     public boolean shouldFlipPathForAlliance() {
       if (RobotBase.isSimulation()) 
-        return m_simulation.m_simToggleTunable.get(); 
+        return !m_simulation.m_simToggleTunable.get(); 
       return MatchState.getAlliance().orElse(Alliance.BLUE) == Alliance.RED;
     }
 
@@ -345,14 +356,18 @@ public class SwerveDrivebase extends SubsystemBase {
   //#endregion
   public class SwerveSimulation {
 
+    //#region fields
+
     private final Field2d m_field; 
     private final FieldObject2d m_frontLeftObject2d;
     private final FieldObject2d m_frontRighObject2d;
     private final FieldObject2d m_backLeftObject2d;
     private final FieldObject2d m_backRightObject2d;
     private Rotation2d m_simHeading = new Rotation2d(); 
-    private TunableBoolean m_simToggleTunable = Tunables.addBoolean("Simulation/(Simulation Only) Blue Alliance", true);
+    private TunableBoolean m_simToggleTunable = Tunables.addBoolean("Swerve/Simulation/(Simulation Only) Blue Alliance", true);
     
+    //#endregion
+
     /** Should be called in Drivebase constructor */
     public SwerveSimulation() {
       m_field = new Field2d();
@@ -405,7 +420,7 @@ public class SwerveDrivebase extends SubsystemBase {
         )
       ));
 
-      Telemetry.log("Field", m_field);
+      Telemetry.log("Swerve/Simulation/Field", m_field);
     }
 
   }
@@ -419,10 +434,14 @@ public class SwerveDrivebase extends SubsystemBase {
   //#endregion
   public class SwerveAutoAlignment {
 
+    //#region fields
+
     private SwerveOdometry m_odometry;
 
     private ProfiledPIDController m_autoAlignPID; 
     private ProfiledPIDController m_autoDistancePID;
+
+    //#endregion
 
     /** Should be called in Drivebase constructor */
     public SwerveAutoAlignment(SwerveOdometry m_odometry) {
@@ -470,7 +489,7 @@ public class SwerveDrivebase extends SubsystemBase {
       
       // Third part- check if distance from target is valid (to protect from auto-align freaking out)
       double distance = m_targetPoint.getDistance(fieldLocation);
-      if (distance < 0.5) return 0.0;
+      if (distance < SwerveConstants.kMinAutoAlignDistance) return 0.0;
       
       // Fourth part - normalize PID output between 0.0 - 1.0 to act as a controller if necessary
       if (asControllerInput) return -(pidOutput / SwerveConstants.kMaxAngularSpeed); // normalize and flip for getDriveCommand in RobotContainer
@@ -478,9 +497,13 @@ public class SwerveDrivebase extends SubsystemBase {
       
     }
 
-    /** Checks if the auto-align command is aligned */
-    public boolean isAutoAligned() {
-      return m_autoAlignPID.atGoal();
+    /** Checks if the auto-align command is aligned & is far enough from target */
+    public boolean isAutoAligned(Translation2d m_targetPoint) {
+      Pose2d position = m_odometry.getPose();
+      Translation2d fieldLocation = position.getTranslation();
+      double distance = m_targetPoint.getDistance(fieldLocation);
+
+      return m_autoAlignPID.atGoal() && distance >= SwerveConstants.kMinAutoAlignDistance;
     }
 
     /** Resets the auto-distance PID for the commands */
@@ -523,6 +546,8 @@ public class SwerveDrivebase extends SubsystemBase {
   //#endregion
   public class SwerveAutonomous {
 
+    //#region fields
+
     private SwerveOdometry m_odometry;
 
     private boolean m_pathPlannerAvailable = false; 
@@ -533,6 +558,8 @@ public class SwerveDrivebase extends SubsystemBase {
       SwerveConstants.kMaxAngularAcceleration, 
       12.0
     );
+
+    //#endregion
 
     /** Should be called in Drivebase constructor */
     public SwerveAutonomous(SwerveOdometry m_odometry) {
@@ -665,19 +692,31 @@ public class SwerveDrivebase extends SubsystemBase {
     }
     
     /** Generate a path from robot to destination on the fly. Can maintain priority of the subsystem if chosen to (will release priority be default) */
-    public Command pathFindToPose(Pose2d poseBlueRelative, boolean hogSubsystem) {
-      Command command = AutoBuilder.pathfindToPose(poseBlueRelative, m_pathConstraints);
-
-      if (m_odometry.shouldFlipPathForAlliance())
-        command = AutoBuilder.pathfindToPose(FlippingUtil.flipFieldPose(poseBlueRelative), m_pathConstraints);
-
-      if (hogSubsystem) {
-        command = command
-          .andThen(Commands.idle(SwerveDrivebase.this))
+    public Command pathFindToPose(Pose2d poseBlueRelative, Supplier<Boolean> flipForAlliance, boolean hogSubsystem) {
+      if (!isPathPlannerAvailable()) {
+        return Commands.idle(SwerveDrivebase.this)
           .withInterruptBehavior(InterruptionBehavior.CANCEL_INCOMING);
       }
 
+      Command command = Commands.defer(() -> {
+        Command deferredCommand = AutoBuilder.pathfindToPose(
+          poseBlueRelative, m_pathConstraints);
+
+        if (flipForAlliance.get()) {
+          deferredCommand = AutoBuilder.pathfindToPoseFlipped(
+            poseBlueRelative, m_pathConstraints);
+        }
+
+        return deferredCommand;
+      }, Set.of(SwerveDrivebase.this));
+
+      if (hogSubsystem)
+        command = command
+          .andThen(Commands.idle(SwerveDrivebase.this))
+          .withInterruptBehavior(InterruptionBehavior.CANCEL_INCOMING);
+
       return command;
+      
     }
 
   }
@@ -689,18 +728,20 @@ public class SwerveDrivebase extends SubsystemBase {
   //#endregion
   public class SwerveDynamicTuning {
 
+    //#region fields
+
     private SwerveAutoAlignment m_autoAlignment;
 
-    private TunableDouble m_pDriveTunable = Tunables.addDouble("PID Constants/Drive P", SwerveConstants.kDriveP); 
-    private TunableDouble m_vDriveTunable = Tunables.addDouble("PID Constants/Drive V (feed forward)", SwerveConstants.kDriveV);
-    private TunableDouble m_pTurnTunable = Tunables.addDouble("PID Constants/Turn P", SwerveConstants.kTurnP);
-    private TunableDouble m_dTurnTunable = Tunables.addDouble("PID Constants/Turn D", SwerveConstants.kTurnD);
-    private TunableDouble m_pAutoAlignTunable = Tunables.addDouble("PID Constants/Auto-align P", SwerveConstants.kAutoAlignP);
-    private TunableDouble m_iAutoAlignTunable = Tunables.addDouble("PID Constants/Auto-align I", SwerveConstants.kAutoAlignI);
-    private TunableDouble m_dAutoAlignTunable = Tunables.addDouble("PID Constants/Auto-align D", SwerveConstants.kAutoAlignD);
-    private TunableDouble m_pAutoDistanceTunable = Tunables.addDouble("PID Constants/Auto-distance P", SwerveConstants.kAutoDistanceP);
-    private TunableDouble m_iAutoDistanceTunable = Tunables.addDouble("PID Constants/Auto-distance I", SwerveConstants.kAutoDistanceI);
-    private TunableDouble m_dAutoDistanceTunable = Tunables.addDouble("PID Constants/Auto-distance D", SwerveConstants.kAutoDistanceD);
+    private TunableDouble m_pDriveTunable = Tunables.addDouble("Swerve/PID Constants/Drive P", SwerveConstants.kDriveP); 
+    private TunableDouble m_vDriveTunable = Tunables.addDouble("Swerve/PID Constants/Drive V (feed forward)", SwerveConstants.kDriveV);
+    private TunableDouble m_pTurnTunable = Tunables.addDouble("Swerve/PID Constants/Turn P", SwerveConstants.kTurnP);
+    private TunableDouble m_dTurnTunable = Tunables.addDouble("Swerve/PID Constants/Turn D", SwerveConstants.kTurnD);
+    private TunableDouble m_pAutoAlignTunable = Tunables.addDouble("Swerve/PID Constants/Auto-align P", SwerveConstants.kAutoAlignP);
+    private TunableDouble m_iAutoAlignTunable = Tunables.addDouble("Swerve/PID Constants/Auto-align I", SwerveConstants.kAutoAlignI);
+    private TunableDouble m_dAutoAlignTunable = Tunables.addDouble("Swerve/PID Constants/Auto-align D", SwerveConstants.kAutoAlignD);
+    private TunableDouble m_pAutoDistanceTunable = Tunables.addDouble("Swerve/PID Constants/Auto-distance P", SwerveConstants.kAutoDistanceP);
+    private TunableDouble m_iAutoDistanceTunable = Tunables.addDouble("Swerve/PID Constants/Auto-distance I", SwerveConstants.kAutoDistanceI);
+    private TunableDouble m_dAutoDistanceTunable = Tunables.addDouble("Swerve/PID Constants/Auto-distance D", SwerveConstants.kAutoDistanceD);
 
     private double m_lastDriveP = SwerveConstants.kDriveP; 
     private double m_lastDriveV = SwerveConstants.kDriveV;
@@ -712,6 +753,8 @@ public class SwerveDrivebase extends SubsystemBase {
     private double m_lastAutoDistanceP = SwerveConstants.kAutoDistanceP;
     private double m_lastAutoDistanceI = SwerveConstants.kAutoDistanceI;
     private double m_lastAutoDistanceD = SwerveConstants.kAutoDistanceD;
+
+    //#endregion
 
     /** Should be called in Drivebase constructor */
     public SwerveDynamicTuning(SwerveAutoAlignment m_autoAlignment) {
@@ -846,22 +889,16 @@ class SwerveModule {
     }
 
     /** Resets the drive encoder distance to zero. */
-    public void zeroDriveEncoder() {
+    private void zeroDriveEncoder() {
         if (RobotBase.isSimulation()) simulation.m_driveDistanceMeters = 0.0;
         m_driveMotor.setPosition(0);
     }
 
     /** Logs key encoder and target values for this module to SmartDashboard. */
     public void logData(String motor){
-        Telemetry.log(motor + " CANcoder", m_CANcoder.getAbsolutePosition().getValueAsDouble());
-        Telemetry.log(motor + " actual turn position", getTurnEncoderValueRotations());
-        Telemetry.log(motor + " desired turn position", m_desiredState.angle.getRotations());
-    }
-
-    /** Stops both the drive and turn motors. */
-    public void stop() {
-        m_driveMotor.setThrottle(0.0);
-        m_turnMotor.setThrottle(0.0);
+        Telemetry.log("Swerve/" + motor + " CANcoder", m_CANcoder.getAbsolutePosition().getValueAsDouble());
+        Telemetry.log("Swerve/" + motor + " actual turn position", getTurnEncoderValueRotations());
+        Telemetry.log("Swerve/" + motor + " desired turn position", m_desiredState.angle.getRotations());
     }
 
 
@@ -876,11 +913,15 @@ class SwerveModule {
     //#endregion
     public class ModuleOdometry {
 
+      //#region fields
+
       private ModuleSimulation m_simulation;
 
-      private StatusSignal<Angle> m_drivePositionSignal; 
-      private StatusSignal<AngularVelocity> m_driveVelocitySignal;
-      private StatusSignal<Angle> m_turnPositionSignal;
+      public StatusSignal<Angle> m_drivePositionSignal; 
+      public StatusSignal<AngularVelocity> m_driveVelocitySignal;
+      public StatusSignal<Angle> m_turnPositionSignal;
+
+      //#endregion
 
       /** Should be called in Module constructor */
       public ModuleOdometry(ModuleSimulation m_simulation) {
@@ -912,15 +953,6 @@ class SwerveModule {
           return new SwerveModuleVelocity(getDriveVelocityMetersPerSecond(), Rotation2d.fromRotations(getTurnEncoderValueRotations()));
       }
 
-      /** Updates all of the status signals in a singular method. */
-      public void refreshStatusSignals() {
-          BaseStatusSignal.refreshAll(
-              m_drivePositionSignal,
-              m_driveVelocitySignal,
-              m_turnPositionSignal
-          );
-      }
-
       /** Returns the timstamp of the drive position status signal. */
       public double getTimestampSeconds() {
           return m_drivePositionSignal.getTimestamp().getTime();
@@ -937,9 +969,13 @@ class SwerveModule {
     //#endregion
     public class ModuleSimulation {
 
+      //#region fields
+
       public double m_driveDistanceMeters = 0.0; 
       public double m_driveVelocityPerSecond = 0.0;
       public Rotation2d m_turnPosition = new Rotation2d();
+
+      //#endregion
 
       /** Should be called in Module constructor */
       public ModuleSimulation() {}

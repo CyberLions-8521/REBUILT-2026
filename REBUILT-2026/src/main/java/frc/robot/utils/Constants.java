@@ -78,6 +78,7 @@ public class Constants {
         public static final double kAutoAlignP = 16.0;
         public static final double kAutoAlignI = 0.0;
         public static final double kAutoAlignD = 0.5;
+        public static final double kMinAutoAlignDistance = 0.5; 
 
         public static final double kAutoDistanceP = 5.0;
         public static final double kAutoDistanceI = 0.0;

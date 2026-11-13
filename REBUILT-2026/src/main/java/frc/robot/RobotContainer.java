@@ -131,7 +131,7 @@ public class RobotContainer {
             Pose2d position = m_drivebase.odometry.getPose();
             Translation2d fieldLocation = position.getTranslation();
             double distance = getAllianceHubLocation().get().getDistance(fieldLocation);
-            if (m_drivebase.autoAlignment.isAutoAligned() && m_shooter.isShooterInRange(distance)) m_lights.setLEDMode(LEDMode.AlignedToTarget);
+            if (m_drivebase.autoAlignment.isAutoAligned(getAllianceHubLocation().get()) && m_shooter.isShooterInRange(distance)) m_lights.setLEDMode(LEDMode.AlignedToTarget);
             else m_lights.setLEDMode(LEDMode.NotAlignedToTarget); 
           }, m_lights)
         )
@@ -140,7 +140,11 @@ public class RobotContainer {
 
     Pose2d outpost = new Pose2d(0.98, 1.03, Rotation2d.fromDegrees(45)); // blue relative
     m_driveController.rightTrigger().whileTrue( // fun button - press to pathfind to alliance corner
-      m_drivebase.autonomous.pathFindToPose(outpost, true) 
+      m_drivebase.autonomous.pathFindToPose(
+        outpost, 
+        () -> m_drivebase.odometry.shouldFlipPathForAlliance(),
+        true
+      ) 
     );
 
     //#endregion
@@ -181,7 +185,7 @@ public class RobotContainer {
     m_subsystemController.leftTrigger().whileTrue( 
       Commands.sequence(
         Commands.deadline(
-          Commands.waitUntil(() -> m_drivebase.autoAlignment.isAutoAligned()),
+          Commands.waitUntil(() -> m_drivebase.autoAlignment.isAutoAligned(getAllianceHubLocation().get())),
           m_shooter.WarmUpShooter(m_shooter.getDynamicRPS(m_drivebase.odometry.getPoseSupplier(), getAllianceHubLocation()))
         ),
         m_shooter.ShootWithoutAprilTagCommand(m_shooter.getDynamicRPS(m_drivebase.odometry.getPoseSupplier(), getAllianceHubLocation()))
