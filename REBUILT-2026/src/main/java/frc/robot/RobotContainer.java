@@ -99,6 +99,7 @@ public class RobotContainer {
       getJoystickValues(m_driveController::getRightX, omega_limiter),
       () -> true
     ));
+    
     m_intake.setDefaultCommand(m_intake.getIntakeCommand(0));
     m_indexer.setDefaultCommand(m_indexer.stopIndexerCommand());
     m_shooter.setDefaultCommand(m_shooter.stopBothFlywheelCommand());
@@ -234,10 +235,13 @@ public class RobotContainer {
       m_autoSelectable.add("MIDDLE Shoot Depot", m_drivebase.autonomous.getAutonomousCommand("MIDDLE Shoot Depot"));
       m_autoSelectable.add("MIDDLE Shoot Outpost", m_drivebase.autonomous.getAutonomousCommand("MIDDLE Shoot Outpost"));
       m_autoSelectable.add("MIDDLE Shoot Preloaded", m_drivebase.autonomous.getAutonomousCommand("MIDDLE Shoot Preloaded"));
-      m_autoSelectable.add("RIGHT Collect Neutral Zone", m_drivebase.autonomous.getAutonomousCommand("RIGHT Collect Neutral Zone"));
-      m_autoSelectable.add("RIGHT Do Nathan", m_drivebase.autonomous.resetPoseFromAuto("RIGHT Shoot Preloaded"));
+      //m_autoSelectable.add("RIGHT Collect Neutral Zone", m_drivebase.autonomous.getAutonomousCommand("RIGHT Collect Neutral Zone"));
+      m_autoSelectable.add("RIGHT Collect Neutral Zone", m_drivebase.autonomous.getAutonomousCommandMirrored("LEFT Collect Neutral Zone"));
+      //m_autoSelectable.add("RIGHT Do Nathan", m_drivebase.autonomous.resetPoseFromAuto("RIGHT Shoot Preloaded"));
+      m_autoSelectable.add("RIGHT Do Nathan", m_drivebase.autonomous.resetPoseFromAutoMirrored("LEFT Shoot Preloaded"));
       m_autoSelectable.add("RIGHT Shoot Outpost", m_drivebase.autonomous.getAutonomousCommand("RIGHT Shoot Outpost"));
-      m_autoSelectable.add("RIGHT Shoot Preloaded", m_drivebase.autonomous.getAutonomousCommand("RIGHT Shoot Preloaded"));
+      //m_autoSelectable.add("RIGHT Shoot Preloaded", m_drivebase.autonomous.getAutonomousCommand("RIGHT Shoot Preloaded"));
+      m_autoSelectable.add("RIGHT Shoot Preloaded", m_drivebase.autonomous.getAutonomousCommandMirrored("LEFT Shoot Preloaded"));
     } else {
       if (m_drivebase.odometry.shouldFlipPathForAlliance()) {
         leftStartingPose = FlippingUtil.flipFieldPose(leftStartingPose);

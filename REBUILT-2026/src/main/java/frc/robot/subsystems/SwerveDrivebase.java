@@ -144,6 +144,7 @@ public class SwerveDrivebase extends SubsystemBase {
   /** Drives the robot with the given chassis speeds, optionally relative to the field. */
   public void drive(double vx, double vy, double omega, boolean fieldRelative) { 
     SwerveModuleVelocity[] m_swerveModuleStates;
+
     if(fieldRelative) {
       m_swerveModuleStates = m_kinematics.toSwerveModuleVelocities(
         //ChassisVelocities.fromFieldRelativeSpeeds(vx, vy, omega, getDriverHeading())
@@ -154,7 +155,9 @@ public class SwerveDrivebase extends SubsystemBase {
     }
 
     m_swerveModuleStates = SwerveDriveKinematics.desaturateWheelVelocities(
-      m_swerveModuleStates, SwerveConstants.kMaxMetersPerSecond);
+      m_swerveModuleStates, SwerveConstants.kMaxMetersPerSecond
+    );
+
     m_frontLeft.setDesiredState(m_swerveModuleStates[0]);
     m_frontRight.setDesiredState(m_swerveModuleStates[1]);
     m_backLeft.setDesiredState(m_swerveModuleStates[2]);
@@ -168,12 +171,12 @@ public class SwerveDrivebase extends SubsystemBase {
     return Rotation2d.fromRadians(m_gyro.getYawRadians());
   }
 
-  /** Updates Limelight data, odometry, and the dashboard field display each scheduler loop. */
+  /** Updates PID constants, logs some data, and updates the dashboard field display each scheduler loop. */
   @Override
   public void periodic() { 
     dynamicTuning.tunePIDControllers();
-    odometry.update();    
     simulation.updateField(odometry.getPose());
+    logData();
 
   }
 
@@ -186,10 +189,35 @@ public class SwerveDrivebase extends SubsystemBase {
   /** Logs gyro and module telemetry to SmartDashboard. */
   public void logData() {
     Telemetry.log("Swerve/gyro", getRawGyroHeading().getDegrees());
-    m_frontLeft.logData("Front Left");
-    m_frontRight.logData("Front Right");
-    m_backLeft.logData("Back Left");
-    m_backRight.logData("Back Right");
+    Telemetry.log("Swerve/Module States", new SwerveModuleVelocity[]{
+      m_frontLeft.odometry.getState(),
+      m_frontRight.odometry.getState(),
+      m_backLeft.odometry.getState(),
+      m_backRight.odometry.getState()
+    });
+    // m_frontLeft.logData("Front Left"); // spouts a lot of data so commented out for now
+    // m_frontRight.logData("Front Right");
+    // m_backLeft.logData("Back Left");
+    // m_backRight.logData("Back Right");
+  }
+
+  /** Puts the drivebase in a defensive position where the wheels point towards the center & make the robot harder to shove. Best for scoring */
+  public Command applyXLock() {
+    return Commands.run(() -> {
+      SwerveModuleVelocity[] m_swerveModuleStates = new SwerveModuleVelocity[]{
+        new SwerveModuleVelocity(0.0, Rotation2d.fromDegrees(45)),
+        new SwerveModuleVelocity(0.0, Rotation2d.fromDegrees(-45)),
+        new SwerveModuleVelocity(0.0, Rotation2d.fromDegrees(-45)),
+        new SwerveModuleVelocity(0.0, Rotation2d.fromDegrees(45))
+      };
+
+      m_frontLeft.setDesiredState(m_swerveModuleStates[0]);
+      m_frontRight.setDesiredState(m_swerveModuleStates[1]);
+      m_backLeft.setDesiredState(m_swerveModuleStates[2]);
+      m_backRight.setDesiredState(m_swerveModuleStates[3]);
+
+      m_lastRobotRelativeSpeeds = m_kinematics.toChassisVelocities(m_swerveModuleStates); 
+    }, this);
   }
 
 
@@ -262,8 +290,8 @@ public class SwerveDrivebase extends SubsystemBase {
 
     }
 
-    /** Update odometry with gyro, module positions, and Limelight */
-    public void update() {
+    /** Updates odometry from modules, gyro, & vision. Ideal to be called in addPerioidc() for quicker sampling (ex. 5 ms loop time + 1 ms offset) */
+    public void periodic() {
       BaseStatusSignal.refreshAll(m_odometrySignals); // refresh all status signals b4 updating odometry
       
       m_poseEstimator.updateWithTime(
@@ -663,6 +691,11 @@ public class SwerveDrivebase extends SubsystemBase {
       return new PathPlannerAuto(pathName);
     }
 
+    /** Same as getAutonomousCommand() but mirrors the path for the aliance (ex. mirrors right path -> left side) */
+    public Command getAutonomousCommandMirrored(String pathName) {
+      return new PathPlannerAuto(pathName, true);
+    }
+
     /** Resets odometry based on the starting position of a Pathplanner auto. Useful for when the robot cannot move during auto but still requires a pose. */
     public Command resetPoseFromAuto(String autoName) {
       PathPlannerAuto sourceAuto = new PathPlannerAuto(autoName);
@@ -684,14 +717,37 @@ public class SwerveDrivebase extends SubsystemBase {
 
         m_odometry.reset(startingPose);
       }, SwerveDrivebase.this);
-  }
+    }
+
+    /** Same as resetPoseFromAuto() but mirrors the path for the aliance (ex. mirrors right path -> left side) */
+    public Command resetPoseFromAutoMirrored(String autoName) {
+      PathPlannerAuto sourceAuto = new PathPlannerAuto(autoName, true);
+
+      return Commands.runOnce(() -> {
+        Pose2d startingPose = sourceAuto.getStartingPose();
+
+        if (startingPose == null) {
+          DriverStationErrors.reportError(
+            "PathPlanner auto \"" + autoName + "\" does not have a starting pose.",
+            false
+          );
+          return;
+        }
+
+        if (m_odometry.shouldFlipPathForAlliance()) {
+          startingPose = FlippingUtil.flipFieldPose(startingPose);
+        }
+
+        m_odometry.reset(startingPose);
+      }, SwerveDrivebase.this);
+    }
 
     /** Will stop the robot if an auto is stopped prematurely. (To prevent a bug) SHOULD BE CALLED IN ROBOT.JAVA */
     public void stopAutonomousDrive() {
       driveRobotRelative(new ChassisVelocities());
     }
     
-    /** Generate a path from robot to destination on the fly. Can maintain priority of the subsystem if chosen to (will release priority be default) */
+    /** Generate a path from robot to destination on the fly. Can maintain priority of the subsystem if chosen to (will release priority be default). Hogging will also apply x-lock at the end of the path */
     public Command pathFindToPose(Pose2d poseBlueRelative, Supplier<Boolean> flipForAlliance, boolean hogSubsystem) {
       if (!isPathPlannerAvailable()) {
         return Commands.idle(SwerveDrivebase.this)
@@ -712,6 +768,7 @@ public class SwerveDrivebase extends SubsystemBase {
 
       if (hogSubsystem)
         command = command
+          .andThen(applyXLock())
           .andThen(Commands.idle(SwerveDrivebase.this))
           .withInterruptBehavior(InterruptionBehavior.CANCEL_INCOMING);
 

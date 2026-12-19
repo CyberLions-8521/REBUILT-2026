@@ -5,6 +5,7 @@
 package frc.robot;
 
 import org.wpilib.framework.TimedRobot;
+import org.wpilib.math.util.Units;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.CommandScheduler;
 import frc.robot.subsystems.SwerveDrivebase;
@@ -16,6 +17,12 @@ public class Robot extends TimedRobot {
 
   public Robot() {
     m_robotContainer = new RobotContainer();
+
+    addPeriodic(
+      SwerveDrivebase.getInstance().odometry::periodic, 
+      Units.millisecondsToSeconds(5), 
+      Units.millisecondsToSeconds(1)
+    );
   }
 
   @Override

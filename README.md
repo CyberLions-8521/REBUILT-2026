@@ -28,6 +28,8 @@ Added:
 Post competition additions:
 * Pathfinding 
 * AdvantageScope 3D simulation and tuning
+* 4X more odometry sampling
+* Drivetrain x-lock
 
 ## Important
 
