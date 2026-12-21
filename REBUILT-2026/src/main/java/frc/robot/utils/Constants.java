@@ -5,6 +5,8 @@
 package frc.robot.utils;
 
 import org.wpilib.hardware.bus.CANPort;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.util.Units;
 
 public class Constants {
@@ -100,15 +102,8 @@ public class Constants {
 
     }
 
-    public static final class LimelightConstants {
-        public static final String limelightName = "limelight";
-        public static final double kLimelightForwardOffset = Units.inchesToMeters(12.5);
-        public static final double kLimelightSideOffset = 0.0;
-        public static final double kLimelightUpOffset = Units.inchesToMeters(23);
-        public static final double kLimelightRoll = Units.degreesToRadians(0.0);
-        public static final double kLimelightPitch = Units.degreesToRadians(-15.0); 
-        public static final double kLimelightYaw = Units.degreesToRadians(0.0);
-
+    public static final class VisionConstants {
+        //megatag 2 configs
         public static final double kMaxViableGyroRate = Units.degreesToRadians(360.0);
         public static final double kMaxSingleTagDistance = 2.0;
         public static final double kMaxAvgTagDistanceMT2 = 4.0;
@@ -118,6 +113,26 @@ public class Constants {
         public static final double kStdDevDivision = 0.5; // no idea what this does
         public static final double kFieldLength = 16.541;
         public static final double kFieldWidth = 8.069;
+
+        //front facing limelight
+        public static final String kFrontLimelightName = "limelight";
+        private static final double kLimelightForwardOffset = Units.inchesToMeters(12.5);
+        private static final double kLimelightSideOffset = 0.0;
+        private static final double kLimelightUpOffset = Units.inchesToMeters(23);
+        private static final double kLimelightRoll = Units.degreesToRadians(0.0);
+        private static final double kLimelightPitch = Units.degreesToRadians(-15.0); 
+        private static final double kLimelightYaw = Units.degreesToRadians(0.0);
+        public static final Pose3d kFrontLimelightPose = new Pose3d(
+          VisionConstants.kLimelightForwardOffset, 
+          VisionConstants.kLimelightSideOffset, 
+          VisionConstants.kLimelightUpOffset, 
+          new Rotation3d(
+            VisionConstants.kLimelightRoll,
+            VisionConstants.kLimelightPitch,
+            VisionConstants.kLimelightYaw
+          )
+        );
+
     }
 
     public static final class ShooterConstants {

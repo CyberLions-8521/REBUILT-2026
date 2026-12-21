@@ -16,7 +16,7 @@ import com.limelightvision.PoseEstimateConfig;
 
 import frc.robot.utils.Constants.IndexerConstants;
 import frc.robot.utils.Constants.IntakeConstants;
-import frc.robot.utils.Constants.LimelightConstants;
+import frc.robot.utils.Constants.VisionConstants;
 import frc.robot.utils.Constants.SwerveConstants;
 
 /** Add your docs here. */
@@ -25,7 +25,6 @@ public class Configs {
     public static final class SwerveConfigs {
         public static final TalonFXConfiguration driveConfigs = new TalonFXConfiguration();
         public static final TalonFXConfiguration turnConfigs = new TalonFXConfiguration();
-        public static final PoseEstimateConfig mt2Config = PoseEstimateConfig.defaultMT2();
         public static final MagnetSensorConfigs magnetConfigs = new MagnetSensorConfigs();
 
         static {
@@ -59,16 +58,26 @@ public class Configs {
                 .withAbsoluteSensorDiscontinuityPoint(SwerveConstants.kCANcoderAbsDiscontPoint)
                 .withSensorDirection(SensorDirectionValue.CounterClockwise_Positive);
             
+        }
+
+    }
+
+    public static final class VisionConfigs {
+        public static final PoseEstimateConfig mt2Config = PoseEstimateConfig.defaultMT2();
+
+        static {
             mt2Config
                 .withMinTagCount(1)
-                .withMaxSingleTagDistance(LimelightConstants.kMaxSingleTagDistance)
-                .withMaxAvgTagDistance(LimelightConstants.kMaxAvgTagDistanceMT2)
-                .withStdDevXY(LimelightConstants.kBaseStdDevMT2, LimelightConstants.kMinStdDevMT2, LimelightConstants.kMaxStdDevMT2)
+                .withMaxSingleTagDistance(VisionConstants.kMaxSingleTagDistance)
+                .withMaxAvgTagDistance(VisionConstants.kMaxAvgTagDistanceMT2)
+                .withStdDevXY(VisionConstants.kBaseStdDevMT2, VisionConstants.kMinStdDevMT2, VisionConstants.kMaxStdDevMT2)
                 .withStdDevTheta(PoseEstimateConfig.UNTRUSTED)
-                .withFieldBounds(LimelightConstants.kFieldLength, LimelightConstants.kFieldWidth)
+                .withFieldBounds(VisionConstants.kFieldLength, VisionConstants.kFieldWidth)
                 .withFieldBoundsMargin(0.5)
-                .withStdDevTagCountDivision(LimelightConstants.kStdDevDivision);
+                .withStdDevTagCountDivision(VisionConstants.kStdDevDivision);
+        
         }
+
     }
 
     public static final class ShooterConfigs {

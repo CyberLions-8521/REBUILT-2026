@@ -25,6 +25,7 @@ import org.wpilib.command2.FunctionalCommand;
 import org.wpilib.command2.SubsystemBase;
 import frc.robot.utils.Configs.ShooterConfigs;
 import frc.robot.utils.Constants.ShooterConstants;
+import frc.robot.utils.Constants.VisionConstants;
 
 public class Shooter extends SubsystemBase {
 
@@ -38,7 +39,7 @@ public class Shooter extends SubsystemBase {
     private final InterpolatingDoubleTreeMap velocityTable = new InterpolatingDoubleTreeMap();
     private double m_currentRange = 0.0;
     private Pose3d targetPoseRobot;
-    private Limelight m_camera = SwerveDrivebase.getInstance().odometry.m_camera;
+    private Limelight m_camera = SwerveDrivebase.getInstance().vision.getCamera(VisionConstants.kFrontLimelightName).orElseThrow();
 
     //global consts (for readability)
     private static final double g = ShooterConstants.kGravity;

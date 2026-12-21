@@ -4,6 +4,8 @@
 
 package frc.robot.subsystems;
 
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -28,7 +30,6 @@ import com.pathplanner.lib.util.FlippingUtil;
 import org.wpilib.math.controller.ProfiledPIDController;
 import org.wpilib.math.estimator.SwerveDrivePoseEstimator;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -37,7 +38,6 @@ import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.math.trajectory.TrapezoidProfile;
 import org.wpilib.simulation.OnboardIMUSim;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.kinematics.SwerveModulePosition;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.DriverStationErrors;
@@ -57,9 +57,10 @@ import org.wpilib.command2.Command.InterruptionBehavior;
 import org.wpilib.command2.CommandScheduler;
 import org.wpilib.command2.Commands;
 import org.wpilib.command2.SubsystemBase;
-import frc.robot.utils.Constants.LimelightConstants;
+import frc.robot.utils.Constants.VisionConstants;
 import frc.robot.utils.Constants.SwerveConstants;
 import frc.robot.utils.Configs.SwerveConfigs;
+import frc.robot.utils.Configs.VisionConfigs;
 
 //#region
 /// NOTES:
@@ -85,6 +86,7 @@ public class SwerveDrivebase extends SubsystemBase {
   public final SwerveAutoAlignment autoAlignment;
   public final SwerveAutonomous autonomous;
   public final SwerveDynamicTuning dynamicTuning;
+  public final Vision vision;
 
   private static class SwerveSingleton {
     private static final SwerveDrivebase instance = new SwerveDrivebase();
@@ -129,11 +131,17 @@ public class SwerveDrivebase extends SubsystemBase {
       new Translation2d(-SwerveConstants.kWheelBase / 2, -SwerveConstants.kTrackWidth / 2)
     );
 
-    simulation = new SwerveSimulation(); // should be declared here after kinematics and modules are set up
+    simulation = new SwerveSimulation(); // swerve subclasses should be declared here after kinematics and modules are set up
     odometry = new SwerveOdometry(simulation); 
     autoAlignment = new SwerveAutoAlignment(odometry);
     autonomous = new SwerveAutonomous(odometry);
     dynamicTuning = new SwerveDynamicTuning(autoAlignment);
+    vision = new Vision( 
+      new Limelight(
+        VisionConstants.kFrontLimelightName,
+        VisionConstants.kFrontLimelightPose
+      )
+    );
   }
 
   /** Returns the instance of the SwerveDrivebase singleton */
@@ -241,16 +249,7 @@ public class SwerveDrivebase extends SubsystemBase {
     private SwerveSimulation m_simulation;
 
     private final SwerveDrivePoseEstimator m_poseEstimator; // odometry
-    private final Pose3d m_cameraPoseRobotSpace = new Pose3d(
-      LimelightConstants.kLimelightForwardOffset, 
-      LimelightConstants.kLimelightSideOffset, 
-      LimelightConstants.kLimelightUpOffset, 
-      new Rotation3d(
-        LimelightConstants.kLimelightRoll,
-        LimelightConstants.kLimelightPitch,
-        LimelightConstants.kLimelightYaw
-      )
-    );
+
     private BaseStatusSignal[] m_odometrySignals = {
       m_frontLeft.odometry.m_drivePositionSignal,
       m_frontLeft.odometry.m_driveVelocitySignal,
@@ -268,7 +267,7 @@ public class SwerveDrivebase extends SubsystemBase {
       m_backRight.odometry.m_driveVelocitySignal,
       m_backRight.odometry.m_turnPositionSignal,
     };
-    public Limelight m_camera = new Limelight(LimelightConstants.limelightName, m_cameraPoseRobotSpace);
+
     private TunableBoolean m_limelightToggleTunable = Tunables.addBoolean("Swerve/Odometry/Use Limelight pose", true);
 
     //#endregion
@@ -283,10 +282,6 @@ public class SwerveDrivebase extends SubsystemBase {
         getModulePositions(), 
         new Pose2d()
       );
-      
-      m_camera
-        .withPoseEstimateConfig_MT2(SwerveConfigs.mt2Config)
-        .withTelemetry(true);
 
     }
 
@@ -301,16 +296,10 @@ public class SwerveDrivebase extends SubsystemBase {
       );
 
       boolean useVisionPoseToggle = m_limelightToggleTunable.get(); 
-      boolean isValidYawRate = Math.abs(m_gyro.getGyroRateZ()) <= LimelightConstants.kMaxViableGyroRate;
+      boolean isValidYawRate = vision.isYawRateValid(m_gyro.getGyroRateZ());
 
-      if (useVisionPoseToggle && RobotBase.isReal() && isValidYawRate) {
-        Limelight.setSharedRobotOrientation(getFieldHeading().getDegrees()); 
-        for (var estimate : m_camera.readAcceptedPoseEstimates(PoseEstimateType.MT2_WPIBLUE)) {
-          m_poseEstimator.addVisionMeasurement(estimate.pose, estimate.timestampSeconds, estimate.stdDevs);
-        }
-      }
-
-      m_camera.getLatestResults();
+      if (useVisionPoseToggle && RobotBase.isReal() && isValidYawRate) 
+        vision.updatePoseWithVision(m_poseEstimator, getFieldHeading().getDegrees());
 
     }
 
@@ -1072,5 +1061,66 @@ class SwerveModule {
       }
 
     }
+
+}
+
+//#region
+/// NOTES:
+/// - Flexible to accept multiple Limelight cameras
+/// - As of now, only used for the drivebase pose estimator
+//#endregion
+class Vision {
+  
+  private List<Limelight> m_cameras;
+
+  /** Adds cameras and sets configs for MegaTag2  */
+  public Vision(Limelight... m_cameras) {
+    this.m_cameras = List.of(m_cameras);
+
+    for (var camera : m_cameras) {
+      camera
+        .withPoseEstimateConfig_MT2(VisionConfigs.mt2Config)
+        .withTelemetry(true);
+    }
+  }
+
+  /** Updates pose estimator with estimated poses from all cameras w/ pose rejection */
+  public void updatePoseWithVision(SwerveDrivePoseEstimator m_poseEstimator, double fieldRelativeYawDeg) {
+    Limelight.setSharedRobotOrientation(fieldRelativeYawDeg); 
+
+    for (var camera : m_cameras) {
+      camera.getLatestResults();
+
+      for (var estimate : camera.readAcceptedPoseEstimates(PoseEstimateType.MT2_WPIBLUE)) {
+        m_poseEstimator.addVisionMeasurement(estimate.pose, estimate.timestampSeconds, estimate.stdDevs);
+      }
+
+    }
+  }
+
+  /** Checks to see if the yaw rate is under a certain speed to make sure estimated poses are accurate */
+  public boolean isYawRateValid(double yawRate) {
+    return Math.abs(yawRate) <= VisionConstants.kMaxViableGyroRate;
+  }
+
+  /** Fetches a camera by name, may not be present if typed in wrong, etc */
+  public Optional<Limelight> getCamera(String name) {
+    Optional<Limelight> desiredCamera = Optional.empty();
+
+    for (var camera : m_cameras) {
+      if (camera.getName() == name) {
+        desiredCamera = Optional.of(camera);
+        break;
+      }
+    }
+
+    if (desiredCamera.isEmpty()) {
+      DriverStationErrors.reportError(
+            "Camera does not exist. ",
+            false);
+    }
+
+    return desiredCamera;
+  }
 
 }
